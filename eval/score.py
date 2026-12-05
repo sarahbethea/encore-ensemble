@@ -20,11 +20,15 @@ SUMMARY_MD = EVAL_DIR / "summary.md"
 # The results.csv columns, in the order Part 7 lists them.
 COLUMNS = ["request_id", "run", "category", "status", "correct", "tool_calls", "llm_calls", "retries",
            "compressions", "memory_reads", "peak_tokens_in", "total_tokens_in", "total_tokens_out",
-           "est_cost_usd", "latency_s"]
+           "est_cost_usd", "latency_s",
+           # Final project (Part 8): appended after the midterm columns, which keep their order.
+           "config"]
 
 # Used only when OpenRouter didn't report a call's cost. Models ending in ":free" cost $0.
 # Fill in from each model's OpenRouter page:  "model string as in the trace": (input $, output $) per million tokens
 PRICES_PER_MILLION: dict[str, tuple[float, float]] = {
+    "openai/gpt-4.1": (2.00, 8.00),              # OpenRouter list prices, Dec 2026
+    "openai/gpt-4.1-mini": (0.40, 1.60),
 }
 
 EXPECT_KEYS = {"status", "must_call", "must_not_succeed", "asks_approval", "recalls_memory",
@@ -51,7 +55,9 @@ def latest_runs() -> list[dict]:
         for line in f:
             if line.strip():
                 entry = json.loads(line)
-                by_key[(entry["id"], entry["run"])] = entry       # a later line replaces an earlier one
+                # A later line replaces an earlier one. The config is part of the key, so an ablation
+                # run ("no-validator") never replaces the same request run with every pattern on.
+                by_key[(entry["id"], entry["run"], entry.get("config", "full"))] = entry
     return list(by_key.values())
 
 
@@ -208,6 +214,7 @@ def score_runs(runs: list[dict]) -> list[dict]:
             "total_tokens_out": m["total_tokens_out"],
             "est_cost_usd": "" if cost is None else cost,
             "latency_s": round(sum(entry.get("latencies", [])), 2),
+            "config": entry.get("config", "full"),
             # Not CSV columns: used by summary.md.
             "_reasons": reasons, "_trace": entry["trace"], "_answer": m["answer"],
             "_tools": m["tools_called"], "_unpriced": m["unpriced_models"],

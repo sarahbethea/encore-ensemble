@@ -188,6 +188,13 @@ def run_scripted_session(requests: list[str], approve: bool, mode: str, inject=N
     return {"session_id": session_id, "trace": str(trace) if trace else None, "latencies": latencies}
 
 
+def config_name() -> str:
+    """'full' with every pattern on, or e.g. 'no-validator' for an ablation run (Part 8)."""
+    if not encore.DISABLED:
+        return "full"
+    return "no-" + "+".join(sorted(encore.DISABLED))
+
+
 def record(entry: dict) -> None:
     """Add one run to the manifest that score.py reads."""
     with open(MANIFEST, "a", encoding="utf-8") as f:
@@ -224,7 +231,7 @@ def run_requests(mode: str, only: set, variance: bool, pause_s: float, request_s
             wipe_memory()
             result = run_scripted_session([entry["request"]], entry.get("approve", False), mode,
                                           inject=entry.get("inject"), save_episodic=False)
-            record({"id": entry["id"], "run": run, "category": entry["category"],
+            record({"id": entry["id"], "run": run, "category": entry["category"], "config": config_name(),
                     "trace": relative(result["trace"]), "latencies": result["latencies"],
                     "expect": entry["expect"]})
             count += 1
@@ -258,6 +265,8 @@ def main() -> None:
     parser.add_argument("--only", default="", help="comma-separated ids, e.g. H01,F03 or M02")
     parser.add_argument("--variance", action="store_true", help="runs 2 and 3 of the requests marked variance")
     parser.add_argument("--memory", action="store_true", help="run the two-session memory scenarios")
+    parser.add_argument("--disable", action="append", default=[], choices=encore.PATTERNS,
+                        help="turn a pattern off for an ablation run, e.g. --disable validator")
     parser.add_argument("--set", default="midterm", choices=sorted(REQUEST_SETS),
                         help="which requests: midterm (the 30) or feature (the 10 Liner Notes requests)")
     parser.add_argument("--pause", type=float, default=5.0, help="seconds to wait between sessions")
@@ -269,6 +278,7 @@ def main() -> None:
             only.add(item.strip())
 
     encore.CACHE_ENABLED = True          # the same configuration a real session uses
+    encore.DISABLED.update(args.disable)
     use_eval_memory(EVAL_MEMORY_DIR)
 
     if args.memory:

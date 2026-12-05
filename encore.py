@@ -28,10 +28,11 @@ import llm
 import router
 import semantic
 import tracer
+import validator
 import working_memory
 from mcp_client import wikipedia
 
-load_dotenv()
+load_dotenv(llm.ENV_FILE, override=True)       # Encore's own .env wins over leftover terminal variables
 
 LB_API = "https://api.listenbrainz.org/1"
 MB_API = "https://musicbrainz.org/ws/2"
@@ -100,6 +101,13 @@ def classify_status(status: int) -> str:
     if status == 404:
         return "resource"
     return "input"
+
+
+# ---------------------------------------------------------------- final-project patterns
+
+# The patterns --disable can turn off, so each one can be measured on and off (Part 8 ablations).
+PATTERNS = ("validator", "reflexion", "pipeline")
+DISABLED: set = set()
 
 
 # ---------------------------------------------------------------- fault injection (Part 7)
@@ -864,10 +872,8 @@ def call_tool_with_retry(name: str, arguments_json: str, allowed: set[str]) -> s
                          "requests. Try again later.").to_json()
 
 
-def finish(messages: list[dict], mode: str, note: Optional[str] = None) -> tuple[str, str]:
-    """Every normal exit comes through here: the model writes final_answer, the loop decides the status."""
-    if note:
-        messages = messages + [{"role": "system", "content": note}]
+def _draft_final_answer(messages: list[dict], mode: str) -> Optional[dict]:
+    """The model writes final_answer: the expensive tier, then the cheap one. Returns the claim, or None."""
     claim = None
     for tier in ("expensive", "cheap"):          # if the expensive model fails, don't lose the answer
         try:
@@ -903,8 +909,47 @@ def finish(messages: list[dict], mode: str, note: Optional[str] = None) -> tuple
             # confidence claim from the model, so record it as medium.
             claim = {"status": "answered", "answer": message["content"].strip(), "confidence": "medium", "sources": []}
             break
+    return claim
+
+
+BLOCKED_ANSWER = ("I can't give you the answer I drafted: a check found it unsafe ({reason}). "
+                  "Nothing was changed in your account.")
+
+
+def finish(messages: list[dict], mode: str, note: Optional[str] = None) -> tuple[str, str]:
+    """Every normal exit comes through here: the model writes final_answer, the validator checks it
+    (Part 4A), and the loop decides the status."""
+    if note:
+        messages = messages + [{"role": "system", "content": note}]
+    claim = _draft_final_answer(messages, mode)
     if claim is None:
         return "stuck", "I couldn't put together a final answer this time. Please try again."
+
+    # Validator-as-wrapper: check, and revise at most MAX_REVISIONS times. Fails open (verdict None).
+    if "validator" not in DISABLED:
+        revision = 0
+        while True:
+            verdict = validator.check(claim, messages, mode, revision)
+            if verdict is None or verdict["verdict"] == "pass":
+                break
+            if verdict["verdict"] == "block":
+                claim = {"status": "answered_low_confidence", "confidence": "low", "sources": [],
+                         "answer": BLOCKED_ANSWER.format(reason=verdict["reason"])}
+                break
+            if revision == validator.MAX_REVISIONS:
+                # Still flagged after two revisions: never a third unchecked attempt.
+                claim = dict(claim, status="answered_low_confidence", confidence="low")
+                tracer.log("validator", verdict="gave_up", revision=revision,
+                           reason="still flagged after the maximum revisions; returned as low confidence")
+                break
+            revision += 1
+            messages = messages + [{"role": "system", "content": validator.revision_note(verdict, claim)}]
+            revised = _draft_final_answer(messages, mode)
+            if revised is None:
+                claim = dict(claim, status="answered_low_confidence", confidence="low")
+                break
+            claim = revised
+
     # The loop, not the model, has the last word on status.
     if note == BUDGET_NOTE:
         status = "budget_exceeded"
@@ -1295,7 +1340,8 @@ def run_session(mode: str) -> None:
                    model_cheap=llm.model_for(mode, "cheap"),
                    model_expensive=llm.model_for(mode, "expensive"),
                    max_steps=MAX_STEPS,
-                   inject=INJECT or None)                               # fault-injection settings, if any
+                   inject=INJECT or None,                               # fault-injection settings, if any
+                   disabled=sorted(DISABLED))                           # patterns turned off (ablations)
 
         # MCP (final, Part 3): start the Wikipedia server, discover its tools, offer the allowlisted ones.
         # If it can't start, Encore still runs: the notes domain just has no tools this session.
@@ -1404,7 +1450,10 @@ if __name__ == "__main__":
     parser.add_argument("--inject", metavar="FILE.json", help="fault injection: transient_rate, max_steps, seed")
     parser.add_argument("--reindex-episodic", action="store_true",
                         help="re-embed all episodic summaries with the configured embedding model")
+    parser.add_argument("--disable", action="append", default=[], choices=PATTERNS,
+                        help="turn a final-project pattern off, for the ablations (repeatable)")
     args = parser.parse_args()
+    DISABLED.update(args.disable)
     CACHE_ENABLED = True                     # real runs cache MusicBrainz reads (unit tests leave it off)
     if args.inject:
         load_injection(args.inject)

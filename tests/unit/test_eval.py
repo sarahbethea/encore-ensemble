@@ -36,7 +36,7 @@ def test_a_scripted_session_runs_end_to_end_and_writes_a_trace(offline, tmp_path
 
     m = score.measure(score.read_trace(result["trace"]))
     assert m["status"] == "answered"
-    assert m["llm_calls"] == 3             # router + one loop step + final answer
+    assert m["llm_calls"] == 4             # router + one loop step + final answer + validator (Part 4A)
     assert m["cost"] == 0.0                # a ":free" model
 
 

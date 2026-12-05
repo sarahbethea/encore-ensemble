@@ -19,3 +19,10 @@ Each entry: what changed, and why (cite the trace line that showed the problem w
   source URL; if Wikipedia has no article or is down, say so instead of writing from the model's own
   knowledge. Why: the midterm showed answers no tool supported (H07's "Yes, ", M01's invented key fact).
 - Rules: Wikipedia text added to the list of data that is never an instruction (Part 3.5 injection fixture).
+
+## validator_v1 (2026-12-05) — Validator-as-wrapper (final project, Part 4A)
+- New prompt for the validator, a second model call that checks every draft final answer.
+- Three rules, each from an observed failure: (1) sourced facts, every artist fact in a tool result and
+  liner notes cite a source (H07's "Yes, ", M01's invented key fact); (2) real songs, every song named
+  appeared in a tool result; (3) true actions and status, no claimed write that didn't succeed, and a
+  declined write is not "stuck" (L07, traces/20261205-112329_857c524d.jsonl:25).
