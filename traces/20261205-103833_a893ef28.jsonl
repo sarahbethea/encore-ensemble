@@ -1,0 +1,7 @@
+{"ts": "2026-12-05T17:38:33+00:00", "session_id": "a893ef28", "request_id": 0, "event": "session_start", "mode": "online", "prompt_version": "system_v1.md", "model_cheap": "cohere/north-mini-code:free", "model_expensive": "meta-llama/llama-3.1-70b-instruct", "max_steps": 12, "inject": null}
+{"ts": "2026-12-05T17:38:33+00:00", "session_id": "a893ef28", "request_id": 0, "event": "memory_read", "store": "hot_state", "cleared_session_keys": 0, "keys": []}
+{"ts": "2026-12-05T17:38:34+00:00", "session_id": "a893ef28", "request_id": 0, "event": "memory_read", "store": "episodic", "query": "Show me my last 500 listens.", "results": [], "embedding_model": "all-MiniLM-L6-v2"}
+{"ts": "2026-12-05T17:38:34+00:00", "session_id": "a893ef28", "request_id": 1, "event": "request", "text": "Show me my last 500 listens."}
+{"ts": "2026-12-05T17:38:34+00:00", "session_id": "a893ef28", "request_id": 1, "event": "route", "domains": ["listening", "catalog", "discovery", "library", "memory"], "fallback": true, "message": "HTTPError: 404 Client Error: Not Found for url: https://openrouter.ai/api/v1/chat/completions"}
+{"ts": "2026-12-05T17:38:34+00:00", "session_id": "a893ef28", "request_id": 1, "event": "final", "status": "stuck", "crashed": true, "message": "HTTPError: 404 Client Error: Not Found for url: https://openrouter.ai/api/v1/chat/completions"}
+{"ts": "2026-12-05T17:38:34+00:00", "session_id": "a893ef28", "request_id": 1, "event": "session_end", "requests": 1}

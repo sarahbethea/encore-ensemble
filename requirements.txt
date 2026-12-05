@@ -1,0 +1,9 @@
+# Encore midterm (the course requirements.txt already covers most of these)
+requests>=2.31
+python-dotenv>=1.0
+jsonschema>=4.21
+chromadb>=0.5.0      # episodic and semantic memory
+pytest>=8.2
+rank_bm25>=0.2.2     # hybrid search for semantic memory (Part 5)
+mcp>=1.29,<2         # MCP client SDK (Final). The Wikipedia server has its own pinned
+                     # environment: see mcp_servers/wikipedia/requirements.lock
