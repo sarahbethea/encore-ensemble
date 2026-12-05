@@ -222,7 +222,24 @@ def publish(run_id: str, curated: CuratorOutput, notes: AnnotatorOutput, box) ->
                                        track_count=len(inbound.tracks), created=False, existing=True,
                                        description=description)
 
-    arguments = {"title": inbound.title, "recording_mbids": [track.recording_mbid for track in inbound.tracks]}
+    # Verify-before-write holds per SESSION. A resumed run is a new session, so the Curator's checks from
+    # the interrupted one don't count (traces/20261205-122422_8f7eef7f.jsonl:14): verify again, and drop
+    # any track that no longer verifies, rather than trust a checkpoint that may be days old.
+    mbids = [track.recording_mbid for track in inbound.tracks]
+    unverified = [mbid for mbid in mbids if mbid not in box.verified()]
+    if unverified:
+        checked = json.loads(box.call_tool("verify_recordings", json.dumps({"recording_mbids": unverified}),
+                                           {"verify_recordings"}))
+        box.remember("verify_recordings", checked)
+        if not checked.get("success") and checked.get("error_category") != "resource":
+            raise AgentFailed(f"could not re-verify the tracks: {checked.get('error')}")
+        tracer.log("checkpoint", stage="publisher", action="reverified", checked=len(unverified),
+                   message="tracks from the checkpoint were verified again in this session")
+        mbids = [mbid for mbid in mbids if mbid in box.verified()]
+        if not mbids:
+            raise AgentFailed("none of the curated tracks could be verified in this session")
+
+    arguments = {"title": inbound.title, "recording_mbids": mbids}
     if description:
         arguments["description"] = description
     summary = box.describe_write("create_playlist", arguments)
@@ -344,6 +361,12 @@ def run_pipeline(request: str | None, box, mode: str, run_id: str | None = None)
         status, answer = box.finish(box.context + _evidence_messages(request, outputs), mode, note)
         if note is not None:
             status = "budget_exceeded"
+        # The code, not the model, has the last word on status: a declined write is a finished request.
+        # (L07, traces/20261205-122140_1b4b656c.jsonl:56: the model said "stuck" and the validator missed it.)
+        publisher = outputs.get("publisher")
+        if publisher is not None and publisher.declined and status == "stuck":
+            tracer.log("status_corrected", was="stuck", now="answered", reason="the user declined the write")
+            status = "answered"
     checkpoints.finish_run(run_id, status)
     tracer.log("pipeline_end", status=status, stages_done=sorted(outputs), steps_used=budget.used)
     tracer.clear_context()

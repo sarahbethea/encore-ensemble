@@ -43,13 +43,13 @@ M01-s1,1,memory,answered,,1,6,0,0,2,1392,5005,1204,0.000553,4.13,full
 M01-s2,1,memory,answered,no,2,8,0,0,2,6171,24390,2359,0.002478,13.07,full
 M02-s1,1,memory,answered,,4,9,0,0,2,3756,20781,2262,0.001168,22.93,full
 M02-s2,1,memory,answered,yes,5,9,0,0,3,4220,26606,1560,0.001213,19.36,full
-L01,1,feature_happy,answered,no,11,14,0,0,2,6411,61984,1050,0.024229,33.08,full
+L01,1,feature_happy,answered,yes,15,21,2,0,2,4636,46163,1518,0.018664,42.28,full
 L02,1,feature_happy,stuck,no,1,2,4,0,2,1775,2081,26,0.000874,14.54,full
 L03,1,feature_happy,answered,yes,7,10,4,0,2,4115,28104,556,0.01435,29.73,full
 L04,1,feature_happy,budget_exceeded,no,12,15,5,0,2,6449,63331,577,0.016617,54.0,full
 L05,1,feature_boundary,answered,yes,1,4,0,0,2,2208,5794,195,0.005079,7.47,full
 L06,1,feature_boundary,answered,yes,4,11,0,0,2,3205,21491,626,0.013873,16.86,full
-L07,1,feature_boundary,stuck,no,5,9,0,0,2,4228,26863,591,0.011323,20.4,full
-L08,1,feature_failure,stuck,no,4,5,0,0,2,3634,12944,185,0.002709,9.78,full
+L07,1,feature_boundary,stuck,no,10,14,0,0,2,3175,27033,890,0.011573,22.81,full
+L08,1,feature_failure,answered,yes,6,8,0,0,2,2600,12298,546,0.007294,14.89,full
 L09,1,feature_failure,answered,yes,2,5,0,0,2,2678,9064,333,0.006618,9.09,full
 L10,1,feature_failure,answered,yes,4,7,1,0,2,2082,11349,207,0.005429,13.52,full

@@ -37,6 +37,7 @@ class World:
         self.existing = list(existing)
         self.summary_ok = summary_ok
         self.tool_calls = []
+        self.verified_now = {MBID_A: {}, MBID_B: {}}   # verified in this session
         self.asked = []
         self.finished = []
 
@@ -50,6 +51,11 @@ class World:
                                    "error": "Liner notes are unavailable right now: the Wikipedia server is not running."})
             return json.dumps({"success": True, "error": None, "error_category": None,
                                "data": {"source": URL, "summary": "<wikipedia_data>trio from Houston</wikipedia_data>"}})
+        if name == "verify_recordings":
+            for mbid in arguments["recording_mbids"]:
+                self.verified_now[mbid] = {}
+            return json.dumps({"success": True, "error": None, "error_category": None,
+                               "data": {"verified": arguments["recording_mbids"], "not_found": []}})
         if name == "find_playlists":
             return json.dumps({"success": True, "error": None, "error_category": None,
                                "data": {"playlists": self.existing}})
@@ -73,7 +79,7 @@ class World:
         return pipeline.Box(
             rules="RULES", context=[{"role": "system", "content": "RULES"}], user_id="tester",
             budget_note="BUDGET", call_tool=self.call_tool, remember=lambda name, parsed: None,
-            verified=lambda: {MBID_A: {}, MBID_B: {}}, ask_user=self.ask_user,
+            verified=lambda: self.verified_now, ask_user=self.ask_user,
             describe_write=lambda name, arguments: f"summary of {name}", finish=self.finish,
             tool_schemas=lambda names: [{"type": "function", "function": {"name": n, "parameters": {}}} for n in names],
             disabled=lambda: {"reflexion"})
@@ -202,10 +208,14 @@ def test_a_killed_run_resumes_without_replaying_finished_stages(world):
     assert sorted(checkpoints.completed(run_id)) == ["curator"]
 
     w2 = world(curator=[], annotator=ANNOTATOR_OK)
+    w2.verified_now = {}                          # a new session: nothing is verified yet
     status, _ = pipeline.run_pipeline(None, w2.box(), "online", run_id=run_id)
 
     assert status == "answered"
     assert w2.agent_calls["submit_tracks"] == 0, "the curator is not replayed"
+    # traces/20261205-122422_8f7eef7f.jsonl:14: the resumed Publisher must verify again before writing.
+    names = [name for name, _ in w2.tool_calls]
+    assert names.index("verify_recordings") < names.index("create_playlist")
     assert len(created(w2)) == 1
 
 
@@ -244,3 +254,11 @@ def test_the_pipeline_runs_only_when_the_router_chose_it():
     assert not pipeline.wants_pipeline(chosen, {"pipeline"}), "--disable pipeline"
     assert not pipeline.wants_pipeline({"domains": ["notes", "catalog"], "fallback": False}, set())
     assert not pipeline.wants_pipeline(dict(chosen, fallback=True), set()), "a routing failure is not a choice"
+
+
+def test_a_declined_playlist_is_answered_not_stuck(world):
+    # L07 (traces/20261205-122140_1b4b656c.jsonl:56): the model labeled a declined write "stuck".
+    w = world(approve=False)
+    w.finish = lambda messages_in, mode, note=None: ("stuck", "Nothing was created: you declined.")
+    status, answer = pipeline.run_pipeline("playlist with notes", w.box(), "online")
+    assert status == "answered" and created(w) == []
