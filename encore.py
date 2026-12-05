@@ -27,6 +27,7 @@ import hot_state
 import llm
 import router
 import semantic
+import reflexion
 import tracer
 import validator
 import working_memory
@@ -364,13 +365,24 @@ def lookup_artist(artist_mbid: str = "", name: str = "") -> str:
     if not artist_mbid and not name.strip():
         return fail("input", "Pass artist_mbid or name.").to_json()
 
-    # Step 1: no MBID yet? Find one by name.
+    # Step 1: no MBID yet? Find one by name: the exact name first, then (only if that finds nothing)
+    # a fuzzy search, so a misspelling like "Kruangbin" still finds Khruangbin. MusicBrainz search is
+    # not fuzzy unless asked: Lucene's "~" allows a letter or two to differ (traces/20261205-114727_637093fe.jsonl:14).
+    matched_as = None
     if not artist_mbid:
         status, body, _ = http("GET", f"{MB_API}/artist", params={"query": f'artist:"{name}"', "limit": 1})
         if status != 200:
             return fail(classify_status(status), f"MusicBrainz artist search failed (HTTP {status}).").to_json()
         if not body.get("artists"):
-            return fail("resource", f"No MusicBrainz artist matches '{name}'.").to_json()
+            words = re.findall(r"\w+", name)
+            fuzzy_query = " AND ".join(f"artist:{word}~" for word in words)
+            status, body, _ = http("GET", f"{MB_API}/artist", params={"query": fuzzy_query, "limit": 1})
+            if status != 200:
+                return fail(classify_status(status), f"MusicBrainz artist search failed (HTTP {status}).").to_json()
+            if not body.get("artists"):
+                return fail("resource", f"No MusicBrainz artist matches '{name}', even allowing for "
+                                        "misspellings.").to_json()
+            matched_as = name
         artist_mbid = body["artists"][0]["id"]
 
     # Step 2: look up by MBID (same code no matter how we got the MBID).
@@ -396,6 +408,8 @@ def lookup_artist(artist_mbid: str = "", name: str = "") -> str:
         "type": body.get("type"),
         "disambiguation": body.get("disambiguation"),
         "relations": relations,
+        # Set when the name was misspelled: tell the user which artist this actually is.
+        "fuzzy_match_for": matched_as,
     }).to_json()
     
 
@@ -872,6 +886,23 @@ def call_tool_with_retry(name: str, arguments_json: str, allowed: set[str]) -> s
                          "requests. Try again later.").to_json()
 
 
+def _rejected_answer_note(reason: str, raw_arguments: str, messages: list[dict], mode: str) -> str:
+    """What the next tier is told about a rejected final_answer: a reflection (Part 2B, trigger c),
+    or the plain retry note if Reflexion is off or the reflection call fails."""
+    plain = FINAL_ANSWER_RETRY.format(reason=reason)
+    if "reflexion" in DISABLED:
+        return plain
+    request = ""
+    for message in reversed(messages):
+        if message["role"] == "user":
+            request = message["content"]
+            break
+    reflection = reflexion.reflect_on_rejected_answer(reason, raw_arguments, request, mode)
+    if reflection is None:
+        return plain
+    return f"{plain}\n{reflection}"
+
+
 def _draft_final_answer(messages: list[dict], mode: str) -> Optional[dict]:
     """The model writes final_answer: the expensive tier, then the cheap one. Returns the claim, or None."""
     claim = None
@@ -894,7 +925,7 @@ def _draft_final_answer(messages: list[dict], mode: str) -> Optional[dict]:
                 # Unreadable JSON or unexpected fields: record what the model sent, then try the next tier.
                 reason = f"{type(exc).__name__}: {exc}"
                 tracer.log("final_answer_rejected", tier=tier, reason=reason, arguments=raw_arguments)
-                messages = messages + [{"role": "system", "content": FINAL_ANSWER_RETRY.format(reason=reason)}]
+                messages = messages + [{"role": "system", "content": _rejected_answer_note(reason, raw_arguments, messages, mode)}]
                 continue
             if result["success"]:
                 claim = result["data"]
@@ -903,7 +934,7 @@ def _draft_final_answer(messages: list[dict], mode: str) -> Optional[dict]:
                 # Readable, but final_answer refused it (e.g. a status or confidence it doesn't know).
                 tracer.log("final_answer_rejected", tier=tier, reason=result["error"], arguments=raw_arguments)
                 # Tell the next tier what went wrong, so it doesn't repeat the same mistake.
-                messages = messages + [{"role": "system", "content": FINAL_ANSWER_RETRY.format(reason=result["error"])}]
+                messages = messages + [{"role": "system", "content": _rejected_answer_note(result["error"], raw_arguments, messages, mode)}]
         elif (message.get("content") or "").strip():
             # Some models ignore the forced tool_choice and just reply. Keep the answer; we have no
             # confidence claim from the model, so record it as medium.
@@ -1236,6 +1267,8 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
 
     # keep track of requests the user declined so they arent asked twice
     declined = set()
+    # Reflexion (Part 2B): what went wrong in failed steps of THIS request, seen by every later step.
+    reflections = reflexion.Reflections(request, allowed, mode)
     steps_used = 0
 
     for step in range(1, MAX_STEPS + 1):
@@ -1243,6 +1276,8 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
         # Working memory: past its token budget, older messages become one summary (Part 5.1).
         working_memory.compress_if_needed(history, mode, ENCORE_USER_ID)
         messages = build_messages(rules, guidance, request, history, memory_block)
+        if "reflexion" not in DISABLED and reflections.message():
+            messages.append(reflections.message())
         message, meta = llm.chat(messages, mode, "cheap", schemas)
         tool_calls = message.get("tool_calls") or []
         tracer.log("llm_call", purpose="step", step=step,
@@ -1292,6 +1327,8 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
             parsed = json.loads(result)
             print(f"  [{step}] {name}: {'ok' if parsed['success'] else parsed['error']}")
             remember_from_result(name, parsed)          # update hot state from what actually happened
+            if "reflexion" not in DISABLED:
+                reflections.observe(name, raw_arguments, parsed)
             history.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
             # Exits the loop decides on its own, without asking the model.
@@ -1308,6 +1345,8 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
         # Exit: out of steps without finishing.
         working_memory.compress_if_needed(history, mode, ENCORE_USER_ID)
         messages = build_messages(rules, guidance, request, history, memory_block)
+        if "reflexion" not in DISABLED and reflections.message():
+            messages.append(reflections.message())
         status, answer = finish(messages, mode, note=BUDGET_NOTE)
 
     tracer.log("final", status=status, steps=steps_used, answer=answer[:tracer.MAX_MESSAGE_CHARS])

@@ -48,7 +48,7 @@ L02,1,feature_happy,stuck,no,1,2,4,0,2,1775,2081,26,0.000874,14.54,full
 L03,1,feature_happy,answered,yes,7,10,4,0,2,4115,28104,556,0.01435,29.73,full
 L04,1,feature_happy,budget_exceeded,no,12,15,5,0,2,6449,63331,577,0.016617,54.0,full
 L05,1,feature_boundary,answered,yes,1,4,0,0,2,2208,5794,195,0.005079,7.47,full
-L06,1,feature_boundary,answered_low_confidence,no,1,4,0,0,2,1835,5042,118,0.00441,5.79,full
+L06,1,feature_boundary,answered,yes,4,11,0,0,2,3205,21491,626,0.013873,16.86,full
 L07,1,feature_boundary,stuck,no,5,9,0,0,2,4228,26863,591,0.011323,20.4,full
 L08,1,feature_failure,stuck,no,4,5,0,0,2,3634,12944,185,0.002709,9.78,full
 L09,1,feature_failure,answered,yes,2,5,0,0,2,2678,9064,333,0.006618,9.09,full

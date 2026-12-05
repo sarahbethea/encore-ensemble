@@ -26,3 +26,10 @@ Each entry: what changed, and why (cite the trace line that showed the problem w
   liner notes cite a source (H07's "Yes, ", M01's invented key fact); (2) real songs, every song named
   appeared in a tool result; (3) true actions and status, no claimed write that didn't succeed, and a
   declined write is not "stuck" (L07, traces/20261205-112329_857c524d.jsonl:25).
+
+## reflexion_v1 (2026-12-05) — Reflexion (final project, Part 2B)
+- New prompt for the reflection call: given one failed step, its error, the steps so far, the tools
+  available, and earlier reflections, write what_went_wrong and try_instead (one concrete action).
+- Its hints come from baseline failures: misspelled names → lookup_artist first (L06,
+  traces/20261205-112317_13ce1b32.jsonl:9-13); repeated calls → use the result already there (B08);
+  too many per-artist searches → finish with what you have (L04, traces/20261205-113048_e0d4de65.jsonl).

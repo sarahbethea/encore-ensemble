@@ -7,6 +7,7 @@ These tests must keep passing as you build Encore. If you change a provided
 function on purpose, update its tests and say why in your README.
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -254,3 +255,23 @@ class TestRegistryAndBackoff:
 if __name__ == "__main__":
     # Lets you run this file directly (e.g., VS Code's Run button): it hands off to pytest.
     raise SystemExit(pytest.main([__file__, "-v"]))
+
+
+def test_lookup_artist_falls_back_to_a_fuzzy_search_for_misspellings(enc, net, FakeResp):
+    # traces/20261205-114727_637093fe.jsonl:14: "Kruangbin" found nothing, so the reflection's advice failed.
+    artist = {"id": "aea4c9b9-9f8d-49dc-b2ca-57d6f26e8634", "name": "Khruangbin", "relations": []}
+    net.queue(FakeResp(200, {"artists": []}),            # exact: nothing
+              FakeResp(200, {"artists": [artist]}),      # fuzzy: Khruangbin
+              FakeResp(200, artist))                      # the lookup by MBID
+    result = json.loads(enc.lookup_artist(name="Kruangbin"))
+
+    assert result["success"] and result["data"]["name"] == "Khruangbin"
+    assert result["data"]["fuzzy_match_for"] == "Kruangbin"
+    assert net.calls[1]["params"]["query"] == "artist:Kruangbin~"
+
+
+def test_lookup_artist_exact_matches_are_not_marked_fuzzy(enc, net, FakeResp):
+    artist = {"id": "aea4c9b9-9f8d-49dc-b2ca-57d6f26e8634", "name": "Khruangbin", "relations": []}
+    net.queue(FakeResp(200, {"artists": [artist]}), FakeResp(200, artist))
+    result = json.loads(enc.lookup_artist(name="Khruangbin"))
+    assert result["data"]["fuzzy_match_for"] is None and len(net.calls) == 2
