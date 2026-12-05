@@ -22,9 +22,11 @@ from typing import Any, Optional
 import requests
 from dotenv import load_dotenv
 
+import checkpoints
 import episodic
 import hot_state
 import llm
+import pipeline
 import router
 import semantic
 import reflexion
@@ -32,6 +34,7 @@ import tracer
 import validator
 import working_memory
 from mcp_client import wikipedia
+from schemas import TOOL_SCHEMAS
 
 load_dotenv(llm.ENV_FILE, override=True)       # Encore's own .env wins over leftover terminal variables
 
@@ -1252,6 +1255,25 @@ def describe_write(name: str, arguments: dict) -> str:
         return f"Encore wants to run {name} with {arguments}"
 
 
+def pipeline_box(rules: str, guidance: str, memory_block: str = "") -> "pipeline.Box":
+    """Encore's helpers for the pipeline. The lambdas look names up when called, so the evaluation's
+    scripted approvals (which replace ask_user) and the unit tests' fakes reach the pipeline too."""
+    context = [{"role": "system", "content": rules}, {"role": "system", "content": guidance}]
+    if memory_block:
+        context.append({"role": "system", "content": memory_block})
+    return pipeline.Box(
+        rules=rules, context=context, user_id=ENCORE_USER_ID, budget_note=BUDGET_NOTE,
+        call_tool=lambda name, arguments_json, allowed: call_tool_with_retry(name, arguments_json, allowed),
+        remember=lambda name, parsed: remember_from_result(name, parsed),
+        verified=lambda: get_verified(),
+        ask_user=lambda summary: ask_user(summary),
+        describe_write=lambda name, arguments: describe_write(name, arguments),
+        finish=lambda messages, mode, note=None: finish(messages, mode, note),
+        tool_schemas=lambda names: [s for s in TOOL_SCHEMAS + router.MCP_SCHEMAS if s["function"]["name"] in names],
+        disabled=lambda: DISABLED,
+    )
+
+
 def run_request(request: str, history: list[dict], rules: str, guidance: str, mode: str,
                 memory_block: str = "") -> tuple[str, str]:
     """One user request through the bounded ReAct loop. Appends this turn to history."""
@@ -1264,6 +1286,13 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
     schemas = router.tools_for(route["domains"])
     allowed = {s["function"]["name"] for s in schemas} - {"final_answer"}
     history.append({"role": "user", "content": request})
+
+    # A playlist with liner notes goes to the multi-agent pipeline (Part 5B), unless --disable pipeline.
+    if pipeline.wants_pipeline(route, DISABLED):
+        status, answer = pipeline.run_pipeline(request, pipeline_box(rules, guidance, memory_block), mode)
+        tracer.log("final", status=status, steps=0, answer=answer[:tracer.MAX_MESSAGE_CHARS], via="pipeline")
+        history.append({"role": "assistant", "content": answer})
+        return status, answer
 
     # keep track of requests the user declined so they arent asked twice
     declined = set()
@@ -1463,6 +1492,32 @@ def run_session(mode: str) -> None:
         tracer.end_session()
 
 
+def resume_session(mode: str, run_id: str) -> None:
+    """--resume <run_id>: finish an interrupted pipeline run from its first unfinished stage (Part 5.1)."""
+    tracer.start_session()
+    try:
+        tracer.log("session_start", mode=mode, prompt_version=SYSTEM_PROMPT_PATH.name,
+                   model_cheap=llm.model_for(mode, "cheap"), model_expensive=llm.model_for(mode, "expensive"),
+                   max_steps=MAX_STEPS, inject=INJECT or None, disabled=sorted(DISABLED), resume=run_id)
+        if wikipedia.start(user_agent=USER_AGENT):
+            router.set_mcp_tools(wikipedia.schemas())
+        else:
+            router.set_mcp_tools([])
+        hot_state.reset_session(ENCORE_USER_ID)
+        prompt_text = SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
+        rules = prompt_section(prompt_text, "Rules")
+        guidance = "\n\n".join([prompt_section(prompt_text, "Role"), prompt_section(prompt_text, "Memory"),
+                                 prompt_section(prompt_text, "Tools")])
+        tracer.start_request()
+        status, answer = pipeline.run_pipeline(None, pipeline_box(rules, guidance), mode, run_id=run_id)
+        tracer.log("final", status=status, steps=0, answer=answer[:tracer.MAX_MESSAGE_CHARS], via="pipeline")
+        print(f"\nencore [{status}]> {answer}")
+    finally:
+        wikipedia.stop()
+        tracer.log("session_end", requests=1)
+        tracer.end_session()
+
+
 def forget_user(user_id: str) -> dict[str, int]:
     """Privacy path (--forget): delete every item Encore stores about user_id, from EVERY store.
 
@@ -1473,6 +1528,7 @@ def forget_user(user_id: str) -> dict[str, int]:
     counts["hot state"] = hot_state.forget_user(user_id)
     counts["episodic summaries"] = episodic.forget_user(user_id)
     counts["archived messages"] = working_memory.forget_user(user_id)
+    counts["pipeline checkpoints"] = checkpoints.forget_user(user_id)
     # (later) counts["long-term preferences"] = ...
 
     print(f"Forgot everything Encore remembered about '{user_id}':")
@@ -1489,6 +1545,7 @@ if __name__ == "__main__":
     parser.add_argument("--inject", metavar="FILE.json", help="fault injection: transient_rate, max_steps, seed")
     parser.add_argument("--reindex-episodic", action="store_true",
                         help="re-embed all episodic summaries with the configured embedding model")
+    parser.add_argument("--resume", metavar="RUN_ID", help="finish an interrupted pipeline run (Part 5.1)")
     parser.add_argument("--disable", action="append", default=[], choices=PATTERNS,
                         help="turn a final-project pattern off, for the ablations (repeatable)")
     args = parser.parse_args()
@@ -1498,6 +1555,8 @@ if __name__ == "__main__":
         load_injection(args.inject)
     if args.forget:
         forget_user(ENCORE_USER_ID)
+    elif args.resume:
+        resume_session(args.mode, args.resume)
     elif args.reindex_episodic:
         print(f"Re-indexed {episodic.reindex()} episodic summaries with '{episodic.EMBEDDING_MODEL}'.")
     else:

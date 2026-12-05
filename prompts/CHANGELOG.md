@@ -33,3 +33,10 @@ Each entry: what changed, and why (cite the trace line that showed the problem w
 - Its hints come from baseline failures: misspelled names → lookup_artist first (L06,
   traces/20261205-112317_13ce1b32.jsonl:9-13); repeated calls → use the result already there (B08);
   too many per-artist searches → finish with what you have (L04, traces/20261205-113048_e0d4de65.jsonl).
+
+## agents/curator_v1, agents/annotator_v1 (2026-12-05) — Pipeline (final project, Part 5B)
+- Two agent prompts, one job each. Curator: choose and verify the songs, submit_tracks (no writes, no
+  notes). Annotator: one sourced note per artist from get_summary, submit_notes (Wikipedia tools only).
+- Why separate: in the single loop, one context did everything and ran out (L04,
+  traces/20261205-113048_e0d4de65.jsonl: 12 steps, no notes), and a Wikipedia outage stopped the
+  playlist too (L08, traces/20261205-112355_50b74363.jsonl:17-19).

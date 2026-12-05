@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from chromadb import Documents, EmbeddingFunction, Embeddings
 
+import checkpoints
 import episodic
 import hot_state
 import router
@@ -82,6 +83,15 @@ def recorded_wikipedia(monkeypatch):
     wikipedia.stop()
     wikipedia.reset_injection()
     router.set_mcp_tools([])
+
+
+@pytest.fixture(autouse=True)
+def isolated_checkpoints(tmp_path, monkeypatch):
+    """Pipeline checkpoints go to a temporary database, never the real checkpoints/ folder."""
+    checkpoints.close()
+    monkeypatch.setattr(checkpoints, "DB_PATH", tmp_path / "runs.db")
+    yield
+    checkpoints.close()
 
 
 @pytest.fixture(autouse=True)

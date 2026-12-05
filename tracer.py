@@ -51,6 +51,19 @@ def start_request() -> int:
     return _request_id
 
 
+# Fields added to every event while they are set, e.g. {"run_id": "3fa2c1d0", "agent": "curator"} during a
+# multi-agent pipeline run (final project, Part 7: "every event in a multi-agent run carries run_id and agent").
+_context: dict = {}
+
+
+def set_context(**fields) -> None:
+    _context.update(fields)
+
+
+def clear_context() -> None:
+    _context.clear()
+
+
 def session_id() -> str | None:
     """The current session's ID, or None outside a session (e.g. in unit tests)."""
     return _session_id
@@ -100,6 +113,7 @@ def log(event: str, **fields) -> None:
         "request_id": _request_id,
         "event": event,
     }
+    record.update(_context)
     record.update(fields)
 
     # Turn it into one line of JSON. default=str converts anything JSON can't handle

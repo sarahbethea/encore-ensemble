@@ -1,0 +1,5 @@
+{"ts": "2026-12-05T19:23:15+00:00", "session_id": "9d778fdf", "request_id": 0, "event": "session_start", "mode": "online", "prompt_version": "system_v2.md", "model_cheap": "openai/gpt-4.1-mini", "model_expensive": "openai/gpt-4.1", "max_steps": 12, "inject": null, "disabled": [], "resume": "abc12345"}
+{"ts": "2026-12-05T19:23:16+00:00", "session_id": "9d778fdf", "request_id": 0, "event": "mcp_init", "mcp_server": "wikipedia", "package": "wikipedia-mcp 2.0.1", "transport": "stdio", "success": true, "mcp_server_name": "Wikipedia", "mcp_server_version": "2.14.7", "mcp_protocol_version": "2025-11-25", "elapsed_ms": 918}
+{"ts": "2026-12-05T19:23:16+00:00", "session_id": "9d778fdf", "request_id": 0, "event": "mcp_list", "mcp_server": "wikipedia", "offered": 22, "allowed": ["search_wikipedia", "get_summary"], "filtered_out": 20}
+{"ts": "2026-12-05T19:23:16+00:00", "session_id": "9d778fdf", "request_id": 1, "event": "final", "status": "stuck", "steps": 0, "answer": "There is no pipeline run 'abc12345' to resume.", "via": "pipeline"}
+{"ts": "2026-12-05T19:23:16+00:00", "session_id": "9d778fdf", "request_id": 1, "event": "session_end", "requests": 1}
