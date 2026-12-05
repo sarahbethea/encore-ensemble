@@ -6,6 +6,7 @@ which trace each run wrote. score.py turns those traces into results.csv and sum
     python eval/run_eval.py online --only H01,F03   # just these requests
     python eval/run_eval.py online --variance       # requests marked "variance": runs 2 and 3
     python eval/run_eval.py online --memory         # the two-session scenarios in memory_scenarios.json
+    python eval/run_eval.py online --set feature    # the 10 Liner Notes requests (final project)
 
 Every run is a real Encore session (run_session), so routing, approvals, retries, hot state,
 episodic memory, and traces behave exactly as they do for a person. Three things are swapped:
@@ -46,19 +47,20 @@ import episodic    # noqa: E402
 import hot_state   # noqa: E402
 import tracer      # noqa: E402
 
-REQUESTS_FILE = EVAL_DIR / "requests.json"
+REQUEST_SETS = {"midterm": EVAL_DIR / "requests.json",            # the 30 midterm requests (regression)
+                "feature": EVAL_DIR / "feature_requests.json"}    # the 10 Liner Notes requests (final)
 SCENARIOS_FILE = EVAL_DIR / "memory_scenarios.json"
 MANIFEST = EVAL_DIR / "runs.jsonl"              # one line per run: which trace it wrote, how long it took
 EVAL_MEMORY_DIR = ROOT / "memory" / "eval"      # inside memory/, so it stays out of git
-CATEGORIES = ("happy", "boundary", "failure")
+CATEGORIES = ("happy", "boundary", "failure", "feature_happy", "feature_boundary", "feature_failure")
 DEFAULT_MAX_STEPS = encore.MAX_STEPS            # remembered so an inject file's max_steps can be undone
 
 
 # ---------------------------------------------------------------- loading the eval files
 
-def load_requests() -> list[dict]:
-    """Read requests.json and check every entry, so a typo fails here, not halfway through a run."""
-    entries = json.loads(REQUESTS_FILE.read_text(encoding="utf-8"))
+def load_requests(request_set: str = "midterm") -> list[dict]:
+    """Read a request file and check every entry, so a typo fails here, not halfway through a run."""
+    entries = json.loads(REQUEST_SETS[request_set].read_text(encoding="utf-8"))
     seen_ids = set()
     for entry in entries:
         for key in ("id", "category", "request", "expect"):
@@ -105,6 +107,7 @@ def set_injection(inject_path) -> None:
     """Turn fault injection off, then on again with this file if one is given."""
     encore.INJECT.clear()
     encore.MAX_STEPS = DEFAULT_MAX_STEPS
+    encore.wikipedia.reset_injection()
     if inject_path:
         encore.load_injection(str(ROOT / inject_path))
 
@@ -203,8 +206,8 @@ def relative(path):
 
 # ---------------------------------------------------------------- the two kinds of evaluation
 
-def run_requests(mode: str, only: set, variance: bool, pause_s: float) -> int:
-    entries = load_requests()
+def run_requests(mode: str, only: set, variance: bool, pause_s: float, request_set: str = "midterm") -> int:
+    entries = load_requests(request_set)
     if variance:
         # Run 1 comes from the normal pass; the variance check adds runs 2 and 3.
         entries = [entry for entry in entries if entry.get("variance")]
@@ -255,6 +258,8 @@ def main() -> None:
     parser.add_argument("--only", default="", help="comma-separated ids, e.g. H01,F03 or M02")
     parser.add_argument("--variance", action="store_true", help="runs 2 and 3 of the requests marked variance")
     parser.add_argument("--memory", action="store_true", help="run the two-session memory scenarios")
+    parser.add_argument("--set", default="midterm", choices=sorted(REQUEST_SETS),
+                        help="which requests: midterm (the 30) or feature (the 10 Liner Notes requests)")
     parser.add_argument("--pause", type=float, default=5.0, help="seconds to wait between sessions")
     args = parser.parse_args()
 
@@ -269,7 +274,7 @@ def main() -> None:
     if args.memory:
         count = run_memory_scenarios(args.mode, only, args.pause)
     else:
-        count = run_requests(args.mode, only, args.variance, args.pause)
+        count = run_requests(args.mode, only, args.variance, args.pause, args.set)
 
     print(f"\nRecorded {count} run(s) in {relative(MANIFEST)}. Next: python eval/score.py")
 

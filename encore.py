@@ -29,6 +29,7 @@ import router
 import semantic
 import tracer
 import working_memory
+from mcp_client import wikipedia
 
 load_dotenv()
 
@@ -134,6 +135,14 @@ def load_injection(path: str) -> None:
         if recipe["max_steps"] < 1:
             raise ValueError(f"max_steps must be at least 1; got {recipe['max_steps']}")
         MAX_STEPS = recipe["max_steps"]
+
+    # mcp_crash_after: disconnect the Wikipedia server after this many calls (0 = before the first).
+    if "mcp_crash_after" in recipe:
+        wikipedia.CRASH_AFTER = recipe["mcp_crash_after"]
+
+    # mcp_fixture: {tool: recorded response file}, e.g. a summary with an instruction planted in it.
+    if "mcp_fixture" in recipe:
+        wikipedia.FIXTURE_OVERRIDES = dict(recipe["mcp_fixture"])
 
     print(f"FAULT INJECTION ON: {recipe}")
 
@@ -529,9 +538,15 @@ def find_playlists(query: str = "") -> str:
     return ok({"playlists": matches}).to_json()
 
 
-def create_playlist(title: str, recording_mbids: list[str], public: bool = False) -> str:
+MAX_DESCRIPTION_CHARS = 2000
+
+
+def create_playlist(title: str, recording_mbids: list[str], public: bool = False, description: str = "") -> str:
     if not title.strip():
         return fail("input", "title must not be empty.").to_json()
+    if len(description) > MAX_DESCRIPTION_CHARS:
+        return fail("input", f"description is {len(description)} characters; keep it under "
+                             f"{MAX_DESCRIPTION_CHARS} (one short note per artist).").to_json()
     if not recording_mbids:
         return fail("input", "recording_mbids must contain at least one MBID.").to_json()
     unverified = _unverified(recording_mbids)
@@ -550,6 +565,8 @@ def create_playlist(title: str, recording_mbids: list[str], public: bool = False
     playlist = {"title": title,
                 "track": [{"identifier": f"https://musicbrainz.org/recording/{m}"} for m in recording_mbids],
                 "extension": {JSPF_EXT: {"public": public}}}
+    if description.strip():
+        playlist["annotation"] = description.strip()       # the playlist description (liner notes)
     status, body, _ = http("POST", f"{LB_API}/playlist/create", body={"playlist": playlist},
                            auth=True, timeout=WRITE_TIMEOUT_S)
     if status != 200:
@@ -732,6 +749,18 @@ TOOLS = {
     "final_answer": final_answer,
 }
 
+
+def _mcp_tool(name: str):
+    """A TOOLS entry for one allowlisted MCP tool: the call goes to the Wikipedia server."""
+    def run(**arguments):
+        return wikipedia.call(name, arguments)
+    return run
+
+
+# Liner Notes (final): the Wikipedia tools Encore may use. Their schemas are discovered at session start.
+for _name in wikipedia.ALLOWLIST:
+    TOOLS[_name] = _mcp_tool(_name)
+
 def log_tool_call(step, tool_name, arguments, result, latency_ms, log_path="agent_trace.jsonl"):
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -751,7 +780,7 @@ def backoff_delays(attempts: int = 4, base: float = 1.0, cap: float = 30.0):
     return [random.uniform(0, min(cap, base * 2 ** i)) for i in range(attempts)]
 
 
-SYSTEM_PROMPT_PATH = Path(__file__).parent / "prompts" / "system_v1.md"
+SYSTEM_PROMPT_PATH = Path(__file__).parent / "prompts" / "system_v2.md"
 FINAL_ANSWER_SCHEMA = router.tools_for(["none"])[0]           # tools_for always includes final_answer
 FORCE_FINAL_ANSWER = {"type": "function", "function": {"name": "final_answer"}}
 # Sent to the next model when a final_answer call is rejected (e.g. it was given another tool's arguments).
@@ -820,7 +849,11 @@ def call_tool_with_retry(name: str, arguments_json: str, allowed: set[str]) -> s
     if name in NO_AUTO_RETRY:
         return fail("resource", f"{error['error']} This write may or may not have been applied, so it was not "
                                 "retried. Check the playlist before trying again.").to_json()
-    for attempt, delay in enumerate(backoff_delays(), start=2):
+    if name in wikipedia.ALLOWLIST:
+        delays = backoff_delays(attempts=1)      # MCP reads are retried once (Part 3.3)
+    else:
+        delays = backoff_delays()
+    for attempt, delay in enumerate(delays, start=2):
         print(f"    {name}: {error['error']} Retrying in {delay:.1f}s (attempt {attempt}).")
         time.sleep(delay)
         result, error = call_tool_and_trace(name, arguments_json, allowed, attempt=attempt, waited_s=delay)
@@ -1110,8 +1143,12 @@ def describe_write(name: str, arguments: dict) -> str:
             visibility = "public"
         else:
             visibility = "private"
-        return (f'Encore wants to CREATE a {visibility} playlist "{title}" in your ListenBrainz account:\n'
-                + _track_list(arguments.get("recording_mbids", [])))
+        summary = (f'Encore wants to CREATE a {visibility} playlist "{title}" in your ListenBrainz account:\n'
+                   + _track_list(arguments.get("recording_mbids", [])))
+        description = (arguments.get("description") or "").strip()
+        if description:
+            summary += f"\nWith this description (liner notes):\n{description}"
+        return summary
 
     elif name == "add_playlist_items":
         return (f"Encore wants to ADD songs to {_playlist_name(arguments.get('playlist_mbid', ''))}:\n"
@@ -1260,6 +1297,14 @@ def run_session(mode: str) -> None:
                    max_steps=MAX_STEPS,
                    inject=INJECT or None)                               # fault-injection settings, if any
 
+        # MCP (final, Part 3): start the Wikipedia server, discover its tools, offer the allowlisted ones.
+        # If it can't start, Encore still runs: the notes domain just has no tools this session.
+        if wikipedia.start(user_agent=USER_AGENT):
+            router.set_mcp_tools(wikipedia.schemas())
+        else:
+            router.set_mcp_tools([])
+            print("  (liner notes are unavailable this session: the Wikipedia server did not start)")
+
         # Hot state: clear last session's per-session keys, then record what carried over (Part 5.1).
         cleared = hot_state.reset_session(ENCORE_USER_ID)
         carried_over = hot_state.all_values(ENCORE_USER_ID)
@@ -1328,6 +1373,7 @@ def run_session(mode: str) -> None:
                 # Saving memory must never crash the exit; the trace records what went wrong.
                 tracer.log("memory_write", store="episodic", action="failed", message=f"{type(exc).__name__}: {exc}")
                 print(f"  episodic memory: not saved ({type(exc).__name__})")
+        wikipedia.stop()
         tracer.log("session_end", requests=requests_handled)
         tracer.end_session()
 

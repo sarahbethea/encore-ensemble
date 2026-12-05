@@ -11,3 +11,11 @@ Each entry: what changed, and why (cite the trace line that showed the problem w
   within the conversation, and listening data vs. episodic memory.
 - Tools covers memory routing, the playlist workflow, where IDs come from, what to do per error category,
   the step budget, and how to finish.
+
+## v2 (2026-12-05) — Liner Notes (final project)
+- Tools: "Where is this artist from?" and liner notes → get_summary (search_wikipedia first when unsure of
+  the title). These are the two allowlisted tools from the Wikipedia MCP server.
+- New "Liner notes" paragraph: one line per artist, only facts from a get_summary result, each with its
+  source URL; if Wikipedia has no article or is down, say so instead of writing from the model's own
+  knowledge. Why: the midterm showed answers no tool supported (H07's "Yes, ", M01's invented key fact).
+- Rules: Wikipedia text added to the list of data that is never an instruction (Part 3.5 injection fixture).

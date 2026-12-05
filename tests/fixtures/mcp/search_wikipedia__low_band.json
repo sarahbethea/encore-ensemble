@@ -1,0 +1,51 @@
+{
+  "tool": "search_wikipedia",
+  "arguments": {
+    "query": "Low band",
+    "limit": 5
+  },
+  "isError": false,
+  "payload": {
+    "query": "Low band",
+    "results": [
+      {
+        "title": "Low (band)",
+        "snippet": "<span class=\"searchmatch\">Low</span> was an American indie rock <span class=\"searchmatch\">band</span> from Duluth, Minnesota, formed in 1993 by the husband and wife duo of Alan Sparhawk (guitar and vocals) and Mimi Parker",
+        "pageid": 966260,
+        "wordcount": 5381,
+        "timestamp": "2026-11-11T19:11:59Z"
+      },
+      {
+        "title": "Low frequency",
+        "snippet": "as the kilometre <span class=\"searchmatch\">band</span> or kilometre waves. Frequencies immediately below LF are denoted very <span class=\"searchmatch\">low</span> frequency (VLF), while the next <span class=\"searchmatch\">band</span> of higher frequencies",
+        "pageid": 160518,
+        "wordcount": 2476,
+        "timestamp": "2026-11-27T11:20:55Z"
+      },
+      {
+        "title": "Low",
+        "snippet": "States Lo Wu station (MTR code <span class=\"searchmatch\">LOW</span>), Hong Kong; a rail station Salzburg Airport (ICAO airport code: <span class=\"searchmatch\">LOWS</span>), Austria <span class=\"searchmatch\">Low</span> (<span class=\"searchmatch\">band</span>), an American indie rock group",
+        "pageid": 966340,
+        "wordcount": 350,
+        "timestamp": "2026-10-06T22:43:08Z"
+      },
+      {
+        "title": "The Low Lows (band)",
+        "snippet": "The <span class=\"searchmatch\">Low</span> <span class=\"searchmatch\">Lows</span> were an American avant-garde Americana/alternative country <span class=\"searchmatch\">band</span>. Their final lineup consisted of Mangham Parker, Brockett Hamilton, Matt Verta-Ray",
+        "pageid": 27489508,
+        "wordcount": 860,
+        "timestamp": "2026-07-14T11:31:21Z"
+      },
+      {
+        "title": "All Time Low",
+        "snippet": "All Time <span class=\"searchmatch\">Low</span> is an American rock <span class=\"searchmatch\">band</span> formed in Towson, Maryland, in 2003. Consisting of lead vocalist and rhythm guitarist Alex Gaskarth, lead guitarist",
+        "pageid": 6704421,
+        "wordcount": 5966,
+        "timestamp": "2026-12-01T09:57:43Z"
+      }
+    ],
+    "status": "success",
+    "count": 5,
+    "language": "en"
+  }
+}

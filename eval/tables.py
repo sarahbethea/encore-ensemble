@@ -19,7 +19,8 @@ ROOT = EVAL_DIR.parent
 RESULTS_CSV = EVAL_DIR / "results.csv"
 RETRIEVAL_MD = ROOT / "knowledge" / "results.md"
 
-CATEGORY_ORDER = ["happy", "boundary", "failure", "memory"]
+CATEGORY_ORDER = ["happy", "boundary", "failure", "memory",
+                  "feature_happy", "feature_boundary", "feature_failure"]
 
 
 def load_results() -> pd.DataFrame:

@@ -1,0 +1,11 @@
+{
+  "tool": "get_summary",
+  "arguments": {
+    "title": "Tycho (musician)"
+  },
+  "isError": false,
+  "payload": {
+    "title": "Tycho (musician)",
+    "summary": "Scott Hansen (born February 7, 1977) is an American musician, record producer, composer, and songwriter. He is known professionally as Tycho ( TY-koh) and as ISO50 for his photographic and design work. His music incorporates elements of downtempo, ambient, and electronic styles, often featuring analogue synthesizers and guitar. He is based in San Francisco.\nThe name Tycho is inspired by the Danish astronomer Tycho Brahe."
+  }
+}

@@ -12,7 +12,10 @@ SCHEMAS = {s["function"]["name"]: s["function"] for s in TOOL_SCHEMAS}
 
 def test_every_tool_has_exactly_one_schema(agent_module):
     assert len(SCHEMAS) == len(TOOL_SCHEMAS), "duplicate schema names"
-    assert set(SCHEMAS) == set(agent_module.TOOLS)
+    # MCP tools have no static schema on purpose: theirs are discovered from the server at runtime.
+    mcp_tools = set(agent_module.wikipedia.ALLOWLIST)
+    assert set(SCHEMAS) == set(agent_module.TOOLS) - mcp_tools
+    assert not (set(SCHEMAS) & mcp_tools), "no hard-coded copy of the server's schema"
 
 
 @pytest.mark.parametrize("name", sorted(SCHEMAS))

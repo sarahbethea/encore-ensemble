@@ -1,0 +1,389 @@
+{
+  "info": {
+    "server_name": "Wikipedia",
+    "server_version": "2.14.7",
+    "protocol_version": "2025-11-25"
+  },
+  "tools": [
+    {
+      "name": "search_wikipedia",
+      "description": "Search Wikipedia for articles matching a query.\n\nParameters:\n    query: The search term to look up on Wikipedia.\n    limit: Maximum number of results to return (1-500).\n\nReturns a dictionary with the search query, results, status, and\nadditional metadata. If the query is empty or invalid, the status\nwill be 'error' and an explanatory message is included.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_search_wikipedia",
+      "description": "Search Wikipedia for articles matching a query.\n\nParameters:\n    query: The search term to look up on Wikipedia.\n    limit: Maximum number of results to return (1-500).\n\nReturns a dictionary with the search query, results, status, and\nadditional metadata. If the query is empty or invalid, the status\nwill be 'error' and an explanatory message is included.",
+      "inputSchema": {
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "test_wikipedia_connectivity",
+      "description": "Provide diagnostics for Wikipedia API connectivity.\n\nReturns the base API URL, language, site information, and response\ntime in milliseconds. If connectivity fails, status will be 'failed'\nwith error details.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_test_wikipedia_connectivity",
+      "description": "Provide diagnostics for Wikipedia API connectivity.\n\nReturns the base API URL, language, site information, and response\ntime in milliseconds. If connectivity fails, status will be 'failed'\nwith error details.",
+      "inputSchema": {
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_article",
+      "description": "Get the full content of a Wikipedia article.\n\nReturns a dictionary containing article details or an error message\nif retrieval fails.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_get_article",
+      "description": "Get the full content of a Wikipedia article.\n\nReturns a dictionary containing article details or an error message\nif retrieval fails.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_summary",
+      "description": "Get a summary of a Wikipedia article.\n\nReturns a dictionary with the title and summary string. On error,\nincludes an error message instead of a summary.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_get_summary",
+      "description": "Get a summary of a Wikipedia article.\n\nReturns a dictionary with the title and summary string. On error,\nincludes an error message instead of a summary.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "summarize_article_for_query",
+      "description": "Get a summary of a Wikipedia article tailored to a specific query.\n\nThe summary is a snippet around the query within the article text or\nsummary. The max_length parameter controls the length of the snippet.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "max_length": {
+            "default": 250,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_summarize_article_for_query",
+      "description": "Get a summary of a Wikipedia article tailored to a specific query.\n\nThe summary is a snippet around the query within the article text or\nsummary. The max_length parameter controls the length of the snippet.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          },
+          "max_length": {
+            "default": 250,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "query"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "summarize_article_section",
+      "description": "Get a summary of a specific section of a Wikipedia article.\n\nReturns a dictionary containing the section summary or an error.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "section_title": {
+            "type": "string"
+          },
+          "max_length": {
+            "default": 150,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "section_title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_summarize_article_section",
+      "description": "Get a summary of a specific section of a Wikipedia article.\n\nReturns a dictionary containing the section summary or an error.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "section_title": {
+            "type": "string"
+          },
+          "max_length": {
+            "default": 150,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title",
+          "section_title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "extract_key_facts",
+      "description": "Extract key facts from a Wikipedia article, optionally focused on a topic.\n\nReturns a dictionary containing a list of facts.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "topic_within_article": {
+            "default": "",
+            "type": "string"
+          },
+          "count": {
+            "default": 5,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_extract_key_facts",
+      "description": "Extract key facts from a Wikipedia article, optionally focused on a topic.\n\nReturns a dictionary containing a list of facts.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "topic_within_article": {
+            "default": "",
+            "type": "string"
+          },
+          "count": {
+            "default": 5,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_related_topics",
+      "description": "Get topics related to a Wikipedia article based on links and categories.\n\nReturns a list of related topics up to the specified limit.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_get_related_topics",
+      "description": "Get topics related to a Wikipedia article based on links and categories.\n\nReturns a list of related topics up to the specified limit.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_sections",
+      "description": "Get the sections of a Wikipedia article.\n\nReturns a dictionary with the article title and list of sections.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_get_sections",
+      "description": "Get the sections of a Wikipedia article.\n\nReturns a dictionary with the article title and list of sections.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_links",
+      "description": "Get the links contained within a Wikipedia article.\n\nReturns a dictionary with the article title and list of links.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_get_links",
+      "description": "Get the links contained within a Wikipedia article.\n\nReturns a dictionary with the article title and list of links.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_coordinates",
+      "description": "Get the coordinates of a Wikipedia article.\n\nReturns a dictionary containing coordinate information.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "wikipedia_get_coordinates",
+      "description": "Get the coordinates of a Wikipedia article.\n\nReturns a dictionary containing coordinate information.",
+      "inputSchema": {
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

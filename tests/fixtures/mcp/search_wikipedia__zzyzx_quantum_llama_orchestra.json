@@ -1,0 +1,16 @@
+{
+  "tool": "search_wikipedia",
+  "arguments": {
+    "query": "Zzyzx Quantum Llama Orchestra",
+    "limit": 5
+  },
+  "isError": false,
+  "payload": {
+    "query": "Zzyzx Quantum Llama Orchestra",
+    "results": [],
+    "status": "no_results",
+    "count": 0,
+    "language": "en",
+    "message": "No search results found. This could indicate connectivity issues, API errors, or simply no matching articles."
+  }
+}

@@ -29,7 +29,8 @@ PRICES_PER_MILLION: dict[str, tuple[float, float]] = {
 
 EXPECT_KEYS = {"status", "must_call", "must_not_succeed", "asks_approval", "recalls_memory",
                "answer_contains", "answer_excludes"}
-CATEGORY_ORDER = ["happy", "boundary", "failure", "memory"]
+CATEGORY_ORDER = ["happy", "boundary", "failure", "memory",
+                  "feature_happy", "feature_boundary", "feature_failure"]
 
 
 # ---------------------------------------------------------------- reading

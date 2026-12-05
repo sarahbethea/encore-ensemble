@@ -1,4 +1,4 @@
-"""Unit layer: procedural memory (prompts/system_v1.md) and how it reaches every model call."""
+"""Unit layer: procedural memory (prompts/system_v2.md) and how it reaches every model call."""
 
 import pytest
 

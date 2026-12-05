@@ -137,7 +137,11 @@ TOOL_SCHEMAS = [
         "Do not use this to add songs to an existing playlist; use add_playlist_items.",
         {"title": {"type": "string", "description": "Playlist title, e.g. 'Focus — Oct 28'."},
          "recording_mbids": {**MBID_LIST, "description": "Verified recording MBIDs, in play order."},
-         "public": {"type": "boolean", "description": "Whether others can see it. Default false (private)."}},
+         "public": {"type": "boolean", "description": "Whether others can see it. Default false (private)."},
+         "description": {"type": "string", "maxLength": 2000,
+                         "description": "Optional playlist description, e.g. liner notes: one short line per "
+                                        "artist, each ending with its Wikipedia source URL. Only facts from a "
+                                        "get_summary result."}},
         ["title", "recording_mbids"],
     ),
     _tool(

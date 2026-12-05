@@ -20,14 +20,17 @@ from mcp.client.stdio import stdio_client
 
 # The server runs in its own virtual environment (mcp_servers/wikipedia/.venv), with exact versions
 # from mcp_servers/wikipedia/requirements.lock. Its packages conflict with Chroma's, so it can't
-# share Encore's environment, and it doesn't need to: it is a separate process.
-SERVER_PYTHON = Path(__file__).resolve().parent.parent / "mcp_servers" / "wikipedia" / ".venv" / "bin" / "python"
+# share Encore's environment, and it doesn't need to because it is a separate process.
+SERVER_DIR = Path(__file__).resolve().parent.parent / "mcp_servers" / "wikipedia"
+SERVER_PYTHON = SERVER_DIR / ".venv" / "bin" / "python"
 
 # cwd is a temp folder, not encore/, so the server's load_dotenv() can never read Encore's .env.
 # No env is passed, so the SDK gives the server only a minimal environment (no Encore secrets).
+# launch.py runs the unmodified server with Encore's own User-Agent (see that file for why).
 SERVER = StdioServerParameters(
     command=str(SERVER_PYTHON),
-    args=["-m", "wikipedia_mcp", "--transport", "stdio", "--log-level", "WARNING"],
+    args=[str(SERVER_DIR / "launch.py"), "--user-agent", "Encore-CSCI391/0.1 (student project)",
+          "--transport", "stdio", "--log-level", "WARNING"],
     cwd=tempfile.gettempdir(),
 )
 

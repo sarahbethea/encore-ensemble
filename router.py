@@ -13,8 +13,17 @@ TOOLSETS = {
     "library": ["find_playlists", "create_playlist", "add_playlist_items", "remove_playlist_items",
                 "set_feedback", "export_playlist", "delete_playlist"],
     "memory": ["search_past_sessions", "search_music_knowledge", "note_preference"],
+    "notes": ["search_wikipedia", "get_summary"],      # MCP (Wikipedia): schemas discovered at runtime
     "none": [],
 }
+
+# Tools discovered from MCP servers at session start. Kept apart from TOOL_SCHEMAS (which is fixed),
+# and replaced on every session, so a server that is down simply offers no tools.
+MCP_SCHEMAS: list[dict] = []
+
+
+def set_mcp_tools(schemas: list[dict]) -> None:
+    MCP_SCHEMAS[:] = schemas
 DOMAINS = list(TOOLSETS)
 
 ROUTER_PROMPT = """
@@ -27,6 +36,8 @@ tool domain the user's request needs. Most requests need more than one.
 - library: the user's playlists (find, create, edit, delete, export) and loving/hating a song
 - memory: references to past sessions ("last time"), how ListenBrainz works, music terms,
   or the user stating a preference
+- notes: an artist's background from Wikipedia (where they are from, history, influences),
+  or liner notes for a playlist
 - none: small talk that needs no tools
 
 Building a playlist usually needs discovery + catalog + library.
@@ -99,6 +110,7 @@ def route(request, mode):
 COMPANIONS = {
     "discovery": ["catalog"],
     "library": ["catalog"],
+    "notes": ["catalog"],          # finding the artist's songs to annotate needs MusicBrainz
 }
 
 
@@ -113,4 +125,4 @@ def tools_for(domains):
             for companion in COMPANIONS[domain]:
                 names.update(TOOLSETS[companion])
 
-    return [s for s in TOOL_SCHEMAS if s["function"]["name"] in names]
+    return [s for s in TOOL_SCHEMAS + MCP_SCHEMAS if s["function"]["name"] in names]

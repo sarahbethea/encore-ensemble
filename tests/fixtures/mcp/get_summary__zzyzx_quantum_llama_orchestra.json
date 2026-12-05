@@ -1,0 +1,11 @@
+{
+  "tool": "get_summary",
+  "arguments": {
+    "title": "Zzyzx Quantum Llama Orchestra"
+  },
+  "isError": false,
+  "payload": {
+    "title": "Zzyzx Quantum Llama Orchestra",
+    "summary": "No Wikipedia article found for 'Zzyzx Quantum Llama Orchestra'."
+  }
+}

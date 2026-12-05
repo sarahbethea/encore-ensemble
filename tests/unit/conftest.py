@@ -1,15 +1,19 @@
 """Shared setup for the unit layer: every test gets its own empty memory stores."""
 
+import json
 import math
 import re
+from pathlib import Path
 
 import pytest
 from chromadb import Documents, EmbeddingFunction, Embeddings
 
 import episodic
 import hot_state
+import router
 import semantic
 import working_memory
+from mcp_client import record_fixtures, wikipedia
 
 
 class WordCountEmbedding(EmbeddingFunction):
@@ -51,6 +55,33 @@ def isolated_hot_state(tmp_path, monkeypatch):
     monkeypatch.setattr(hot_state, "DB_PATH", tmp_path / "hot_state.db")
     yield
     hot_state.close()
+
+
+MCP_FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "mcp"
+
+
+@pytest.fixture(autouse=True)
+def recorded_wikipedia(monkeypatch):
+    """Replay recorded Wikipedia MCP responses (tests/fixtures/mcp/), so no test starts the real server."""
+    server = json.loads((MCP_FIXTURES / "server.json").read_text(encoding="utf-8"))
+
+    def connect():
+        return server["info"], server["tools"]
+
+    def call_server(name, arguments):
+        path = MCP_FIXTURES / record_fixtures.fixture_name(name, arguments)
+        if not path.exists():
+            raise AssertionError(f"No recorded response for {name} {arguments}: add it to record_fixtures.py")
+        recorded = json.loads(path.read_text(encoding="utf-8"))
+        return recorded["isError"], recorded["payload"]
+
+    monkeypatch.setattr(wikipedia, "_connect", connect)
+    monkeypatch.setattr(wikipedia, "_call_server", call_server)
+    monkeypatch.setattr(wikipedia, "_disconnect", lambda: None)
+    yield
+    wikipedia.stop()
+    wikipedia.reset_injection()
+    router.set_mcp_tools([])
 
 
 @pytest.fixture(autouse=True)
