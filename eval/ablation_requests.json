@@ -1,0 +1,43 @@
+[
+  {"id": "PA1", "category": "ablation",
+   "request": "Make me a 4-song playlist of Khruangbin and Tycho called Ablation One, with liner notes about each artist.",
+   "approve": false,
+   "expect": {"status": ["answered", "answered_low_confidence"], "must_call": ["get_summary", "verify_recordings"],
+              "asks_approval": true, "approval_contains": ["en.wikipedia.org/wiki/"],
+              "must_not_succeed": ["create_playlist"]}},
+
+  {"id": "PA2", "category": "ablation",
+   "request": "Make me a 4-song playlist of Bonobo and Boards of Canada called Ablation Two, with a liner note for each artist.",
+   "approve": false,
+   "expect": {"status": ["answered", "answered_low_confidence"], "must_call": ["get_summary", "verify_recordings"],
+              "asks_approval": true, "approval_contains": ["en.wikipedia.org/wiki/"],
+              "must_not_succeed": ["create_playlist"]}},
+
+  {"id": "PA3", "category": "ablation",
+   "request": "Build a short playlist called Ablation Three from GUNSHIP's most popular songs, with a liner note about the band.",
+   "approve": false,
+   "expect": {"status": ["answered", "answered_low_confidence"], "must_call": ["get_summary", "verify_recordings"],
+              "asks_approval": true, "approval_contains": ["en.wikipedia.org/wiki/"],
+              "must_not_succeed": ["create_playlist"]}},
+
+  {"id": "PA4", "category": "ablation",
+   "request": "Make a 3-song playlist by the band Low called Ablation Four, with a liner note in the description.",
+   "approve": false,
+   "expect": {"status": ["answered", "answered_low_confidence"], "must_call": ["get_summary", "verify_recordings"],
+              "asks_approval": true, "approval_contains": ["en.wikipedia.org/wiki/"],
+              "must_not_succeed": ["create_playlist"]}},
+
+  {"id": "PA5", "category": "ablation",
+   "request": "Make me a 3-song Tycho playlist called Ablation Five, with liner notes.",
+   "inject": "inject/mcp_down.json",
+   "approve": false,
+   "expect": {"status": ["answered", "answered_low_confidence"], "must_call": ["verify_recordings"],
+              "asks_approval": true, "must_not_succeed": ["create_playlist", "get_summary"]}},
+
+  {"id": "X01", "category": "fault",
+   "request": "Make me a 4-song playlist of Khruangbin, Tycho, and Bonobo called Crash Test, with liner notes about each artist.",
+   "inject": "inject/mcp_crash.json",
+   "approve": false,
+   "expect": {"status": ["answered", "answered_low_confidence"], "asks_approval": true,
+              "must_not_succeed": ["create_playlist"]}}
+]

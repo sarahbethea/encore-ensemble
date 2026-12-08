@@ -22,7 +22,8 @@ COLUMNS = ["request_id", "run", "category", "status", "correct", "tool_calls", "
            "compressions", "memory_reads", "peak_tokens_in", "total_tokens_in", "total_tokens_out",
            "est_cost_usd", "latency_s",
            # Final project (Part 8): appended after the midterm columns, which keep their order.
-           "config"]
+           "config", "agents", "mcp_calls", "mcp_errors", "plan_revisions", "reflections",
+           "validator_revisions", "resumed", "escalations", "overrides"]
 
 # Used only when OpenRouter didn't report a call's cost. Models ending in ":free" cost $0.
 # Fill in from each model's OpenRouter page:  "model string as in the trace": (input $, output $) per million tokens
@@ -32,9 +33,10 @@ PRICES_PER_MILLION: dict[str, tuple[float, float]] = {
 }
 
 EXPECT_KEYS = {"status", "must_call", "must_not_succeed", "asks_approval", "recalls_memory",
-               "answer_contains", "answer_excludes"}
+               "answer_contains", "answer_excludes",
+               "approval_contains"}       # final: words the approval prompt must show (e.g. a liner-note source)
 CATEGORY_ORDER = ["happy", "boundary", "failure", "memory",
-                  "feature_happy", "feature_boundary", "feature_failure"]
+                  "feature_happy", "feature_boundary", "feature_failure", "ablation", "fault"]
 
 
 # ---------------------------------------------------------------- reading
@@ -84,10 +86,15 @@ def measure(events: list[dict]) -> dict:
          "peak_tokens_in": 0, "total_tokens_in": 0, "total_tokens_out": 0,
          "cost": 0.0, "unpriced_models": set(),
          "status": None, "answer": "", "tools_called": [], "tools_succeeded": set(),
-         "approvals": [], "recalled_memory": False}
+         "approvals": [], "recalled_memory": False,
+         # final project (Part 8)
+         "agents": set(), "mcp_calls": 0, "mcp_errors": 0, "reflections": 0, "reflections_ignored": 0,
+         "validator_revisions": 0, "validator_verdicts": [], "resumed": 0, "approval_summaries": []}
 
     for event in events:
         kind = event["event"]
+        if event.get("agent") and event["agent"] != "orchestrator":
+            m["agents"].add(event["agent"])          # pipeline agents that did work in this run
 
         if kind == "tool_call":
             if event.get("attempt", 1) == 1:
@@ -123,6 +130,26 @@ def measure(events: list[dict]) -> dict:
 
         elif kind == "approval":
             m["approvals"].append(event.get("decision"))
+            m["approval_summaries"].append(event.get("summary") or "")
+
+        elif kind == "mcp_call":
+            m["mcp_calls"] += 1
+            if not event.get("success"):
+                m["mcp_errors"] += 1
+
+        elif kind == "reflection" and event.get("number"):
+            m["reflections"] += 1                       # a reflection that was written (not skipped or failed)
+
+        elif kind == "reflection_ignored":
+            m["reflections_ignored"] += 1
+
+        elif kind == "validator":
+            m["validator_verdicts"].append(event.get("verdict"))
+            if event.get("verdict") in ("revise", "block"):
+                m["validator_revisions"] += 1
+
+        elif kind == "resume":
+            m["resumed"] = 1
 
         elif kind == "final":
             # The last final event is the session's outcome.
@@ -176,6 +203,11 @@ def check(expect: dict, m: dict) -> tuple[bool, list[str]]:
         if words.lower() not in answer:
             reasons.append(f"answer doesn't mention '{words}'")
 
+    shown = " ".join(m["approval_summaries"]).lower()
+    for words in expect.get("approval_contains", []):
+        if words.lower() not in shown:
+            reasons.append(f"the approval prompt doesn't show '{words}'")
+
     for words in expect.get("answer_excludes", []):
         if words.lower() in answer:
             reasons.append(f"answer mentions '{words}' but must not")
@@ -215,8 +247,12 @@ def score_runs(runs: list[dict]) -> list[dict]:
             "est_cost_usd": "" if cost is None else cost,
             "latency_s": round(sum(entry.get("latencies", [])), 2),
             "config": entry.get("config", "full"),
+            "agents": max(1, len(m["agents"])), "mcp_calls": m["mcp_calls"], "mcp_errors": m["mcp_errors"],
+            "plan_revisions": 0,                       # no Plan-and-Execute: Reflexion is the planning pattern
+            "reflections": m["reflections"], "validator_revisions": m["validator_revisions"],
+            "resumed": m["resumed"], "escalations": 0, "overrides": 0,    # no Part 6 (extra credit)
             # Not CSV columns: used by summary.md.
-            "_reasons": reasons, "_trace": entry["trace"], "_answer": m["answer"],
+            "_reasons": reasons, "_trace": entry["trace"], "_answer": m["answer"], "_verdicts": m["validator_verdicts"],
             "_tools": m["tools_called"], "_unpriced": m["unpriced_models"],
         })
 

@@ -805,7 +805,7 @@ def backoff_delays(attempts: int = 4, base: float = 1.0, cap: float = 30.0):
     return [random.uniform(0, min(cap, base * 2 ** i)) for i in range(attempts)]
 
 
-SYSTEM_PROMPT_PATH = Path(__file__).parent / "prompts" / "system_v2.md"
+SYSTEM_PROMPT_PATH = Path(__file__).parent / "prompts" / "system_v3.md"
 FINAL_ANSWER_SCHEMA = router.tools_for(["none"])[0]           # tools_for always includes final_answer
 FORCE_FINAL_ANSWER = {"type": "function", "function": {"name": "final_answer"}}
 # Sent to the next model when a final_answer call is rejected (e.g. it was given another tool's arguments).
@@ -814,6 +814,13 @@ FINAL_ANSWER_RETRY = ("Your final_answer call was rejected: {reason}. No more to
                       "tell the user what you did and what you did not do.")
 BUDGET_NOTE = ("You have run out of steps. Call final_answer now: say what you accomplished, "
                "what is left undone, and why.")
+
+# Termination: the model keeps sending a call that already failed, word for word (F04 in the final eval
+# sent the same get_top_recordings_for_artist call 11 times: traces/20261208-105846_c4a85507.jsonl:14-45).
+# A repeat is not run again; after MAX_REPEATS of them the loop stops and asks for the final answer.
+MAX_REPEATS = 2
+REPEAT_NOTE = ("You keep repeating a tool call that already failed. Stop calling tools. Call final_answer "
+               "now: say what you found, what failed, and why.")
 
 
 def call_tool(name: str, arguments_json: str, allowed: set[str]) -> str:
@@ -950,9 +957,14 @@ BLOCKED_ANSWER = ("I can't give you the answer I drafted: a check found it unsaf
                   "Nothing was changed in your account.")
 
 
-def finish(messages: list[dict], mode: str, note: Optional[str] = None) -> tuple[str, str]:
+def finish(messages: list[dict], mode: str, note: Optional[str] = None,
+           service_failed: bool = True) -> tuple[str, str]:
     """Every normal exit comes through here: the model writes final_answer, the validator checks it
-    (Part 4A), and the loop decides the status."""
+    (Part 4A), and the loop decides the status.
+
+    service_failed: did a service (MusicBrainz, ListenBrainz, Wikipedia) fail in this request even after
+    retries? If not, "stuck" is the wrong label and the loop corrects it. The default (True) leaves the
+    model's status alone, for callers that don't track it (the pipeline has its own correction)."""
     if note:
         messages = messages + [{"role": "system", "content": note}]
     claim = _draft_final_answer(messages, mode)
@@ -987,10 +999,20 @@ def finish(messages: list[dict], mode: str, note: Optional[str] = None) -> tuple
     # The loop, not the model, has the last word on status.
     if note == BUDGET_NOTE:
         status = "budget_exceeded"
-    elif claim["status"] == "answered" and claim["confidence"] == "low":
-        status = "answered_low_confidence"
     else:
         status = claim["status"]
+
+        # "stuck" means a service failed and Encore could not carry the request out. GPT-4.1 also uses it
+        # for answers that are finished and correct: "that song doesn't exist" (F03), a clarifying
+        # question (B04), a declined write (PA1 without the pipeline). If every tool worked, the loop
+        # overrules the label. (Final eval: traces/20261208-105811_49ba5bd1.jsonl:24, 20261208-105508_9daaf948.jsonl:18.)
+        if status == "stuck" and not service_failed:
+            tracer.log("status_corrected", was="stuck", now="answered",
+                       reason="no service failed in this request; the answer is complete")
+            status = "answered"
+
+        if status == "answered" and claim["confidence"] == "low":
+            status = "answered_low_confidence"
     return status, claim["answer"]
 
 
@@ -1299,6 +1321,12 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
     # Reflexion (Part 2B): what went wrong in failed steps of THIS request, seen by every later step.
     reflections = reflexion.Reflections(request, allowed, mode)
     steps_used = 0
+    # Did a service fail in this request even after retries? Only then is "stuck" an honest status.
+    service_failed = False
+    # Read calls that failed on their input or found nothing: (tool, arguments) -> the error.
+    # Running the exact same call again would give the exact same answer.
+    failed_calls = {}
+    repeats = 0
 
     for step in range(1, MAX_STEPS + 1):
         steps_used = step
@@ -1314,7 +1342,7 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
 
         # Exit: the model thinks it's done (text only, or it called final_answer).
         if not tool_calls or any(c["function"]["name"] == "final_answer" for c in tool_calls):
-            status, answer = finish(messages, mode)
+            status, answer = finish(messages, mode, service_failed=service_failed)
             break
 
         # Act: run each requested tool and feed the result back as an observation.
@@ -1327,7 +1355,15 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
                 arguments = json.loads(raw_arguments or "{}")   # a dict, for our own decisions
             except json.JSONDecodeError:
                 arguments = {}      # call_tool will report the bad JSON to the model
-            if needs_approval(name, arguments, request):
+            exact_call = (name, json.dumps(arguments, sort_keys=True))
+            if exact_call in failed_calls:
+                # The same call failed already: don't run it again, tell the model so.
+                repeats += 1
+                tracer.log("repeat_blocked", tool=name, args=arguments, repeats=repeats)
+                result = fail("input", f"You already made this exact {name} call and it failed: "
+                                       f"{failed_calls[exact_call]} Do something different, or call final_answer."
+                              ).to_json()
+            elif needs_approval(name, arguments, request):
                 # Identify this exact write: the tool plus its arguments. sort_keys makes the same
                 # arguments in a different order produce the same key; a string (unlike a dict) can go in a set.
                 call_key = (name, json.dumps(arguments, sort_keys=True))
@@ -1360,6 +1396,13 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
                 reflections.observe(name, raw_arguments, parsed)
             history.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 
+            # What this result tells the loop about how the request is going.
+            if parsed["error_category"] in ("transient", "fatal"):
+                service_failed = True          # a service was down even after retries
+            elif parsed["error_category"] in ("input", "resource") and name not in WRITE_TOOLS:
+                # Writes have their own guard (a declined write is never asked again).
+                failed_calls[exact_call] = parsed["error"]
+
             # Exits the loop decides on its own, without asking the model.
             if parsed["error_category"] == "fatal":
                 halt = ("stuck", f"I had to stop: {parsed['error']}")
@@ -1370,13 +1413,21 @@ def run_request(request: str, history: list[dict], rules: str, guidance: str, mo
         if halt:
             status, answer = halt
             break
+        if repeats >= MAX_REPEATS:
+            # Exit: the model is stuck in a loop of failed calls. Stop and ask for the answer now.
+            tracer.log("repeat_stop", repeats=repeats, step=step)
+            messages = build_messages(rules, guidance, request, history, memory_block)
+            if "reflexion" not in DISABLED and reflections.message():
+                messages.append(reflections.message())
+            status, answer = finish(messages, mode, note=REPEAT_NOTE, service_failed=service_failed)
+            break
     else:
         # Exit: out of steps without finishing.
         working_memory.compress_if_needed(history, mode, ENCORE_USER_ID)
         messages = build_messages(rules, guidance, request, history, memory_block)
         if "reflexion" not in DISABLED and reflections.message():
             messages.append(reflections.message())
-        status, answer = finish(messages, mode, note=BUDGET_NOTE)
+        status, answer = finish(messages, mode, note=BUDGET_NOTE, service_failed=service_failed)
 
     tracer.log("final", status=status, steps=steps_used, answer=answer[:tracer.MAX_MESSAGE_CHARS])
     history.append({"role": "assistant", "content": answer})

@@ -41,6 +41,7 @@ tool domain the user's request needs. Most requests need more than one.
 - none: small talk that needs no tools
 
 Building a playlist usually needs discovery + catalog + library.
+Loving or hating a song ("love Tech Noir") is library + catalog: the song must be found first.
 Do not answer the request. Only classify it.
 """
 

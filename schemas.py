@@ -233,7 +233,7 @@ TOOL_SCHEMAS = [
         "Do not use this while a needed tool call is still pending.",
         {"status": {"type": "string",
                     "enum": ["answered", "answered_low_confidence", "stuck", "budget_exceeded", "policy_halt"],
-                    "description": "answered; answered_low_confidence (say what is uncertain); stuck (say what "
+                    "description": "answered; answered_low_confidence (say what is uncertain); stuck (only when a service failed; say what "
                                    "was done and why you stopped); policy_halt (the request was forbidden)."},
          "answer": {"type": "string", "description": "The reply shown to the user."},
          "confidence": {"type": "string", "enum": ["high", "medium", "low"]},

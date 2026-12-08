@@ -4,7 +4,7 @@ before the user sees it.
 
     verdict = validator.check(draft, messages, mode)    # None if the validator itself failed
 
-Three rules, each from a failure in the traces (prompts/validator_v1.md):
+Three rules, each from a failure in the traces (prompts/validator_v2.md):
   1. sourced facts      every artist fact is in a tool result; liner notes cite a source (H07, M01)
   2. real songs         every song named appeared in a tool result
   3. true actions       no claimed write that didn't succeed; a declined write isn't "stuck" (L07)
@@ -24,7 +24,7 @@ import requests
 import llm
 import tracer
 
-PROMPT_PATH = Path(__file__).parent / "prompts" / "validator_v1.md"
+PROMPT_PATH = Path(__file__).parent / "prompts" / "validator_v2.md"
 MAX_REVISIONS = 2                   # the spec's limit; then answered_low_confidence, never a third unchecked try
 MAX_RESULT_CHARS = 1200             # of each tool result shown as evidence
 MAX_EVIDENCE_CHARS = 9000

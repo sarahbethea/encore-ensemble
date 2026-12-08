@@ -7,6 +7,8 @@ which trace each run wrote. score.py turns those traces into results.csv and sum
     python eval/run_eval.py online --variance       # requests marked "variance": runs 2 and 3
     python eval/run_eval.py online --memory         # the two-session scenarios in memory_scenarios.json
     python eval/run_eval.py online --set feature    # the 10 Liner Notes requests (final project)
+    python eval/run_eval.py online --set ablation   # the pipeline ablation requests + the MCP crash run
+    python eval/run_eval.py online --ablation validator --disable validator   # a pattern's subset, pattern off
 
 Every run is a real Encore session (run_session), so routing, approvals, retries, hot state,
 episodic memory, and traces behave exactly as they do for a person. Three things are swapped:
@@ -48,11 +50,14 @@ import hot_state   # noqa: E402
 import tracer      # noqa: E402
 
 REQUEST_SETS = {"midterm": EVAL_DIR / "requests.json",            # the 30 midterm requests (regression)
-                "feature": EVAL_DIR / "feature_requests.json"}    # the 10 Liner Notes requests (final)
+                "feature": EVAL_DIR / "feature_requests.json",    # the 10 Liner Notes requests (final)
+                "ablation": EVAL_DIR / "ablation_requests.json"}  # pipeline ablation + the MCP crash run (final)
+ABLATIONS_FILE = EVAL_DIR / "ablations.json"                      # which requests test which pattern
 SCENARIOS_FILE = EVAL_DIR / "memory_scenarios.json"
 MANIFEST = EVAL_DIR / "runs.jsonl"              # one line per run: which trace it wrote, how long it took
 EVAL_MEMORY_DIR = ROOT / "memory" / "eval"      # inside memory/, so it stays out of git
-CATEGORIES = ("happy", "boundary", "failure", "feature_happy", "feature_boundary", "feature_failure")
+CATEGORIES = ("happy", "boundary", "failure", "feature_happy", "feature_boundary", "feature_failure",
+              "ablation", "fault")
 DEFAULT_MAX_STEPS = encore.MAX_STEPS            # remembered so an inject file's max_steps can be undone
 
 
@@ -213,8 +218,22 @@ def relative(path):
 
 # ---------------------------------------------------------------- the two kinds of evaluation
 
-def run_requests(mode: str, only: set, variance: bool, pause_s: float, request_set: str = "midterm") -> int:
-    entries = load_requests(request_set)
+def ablation_entries(pattern: str) -> list[dict]:
+    """The requests in a pattern's ablation subset (eval/ablations.json), from whichever set they are in."""
+    ids = json.loads(ABLATIONS_FILE.read_text(encoding="utf-8"))[pattern]["ids"]
+    by_id = {}
+    for request_set in REQUEST_SETS:
+        for entry in load_requests(request_set):
+            by_id[entry["id"]] = entry
+    return [by_id[request_id] for request_id in ids]
+
+
+def run_requests(mode: str, only: set, variance: bool, pause_s: float, request_set: str = "midterm",
+                 ablation: str | None = None) -> int:
+    if ablation:
+        entries = ablation_entries(ablation)
+    else:
+        entries = load_requests(request_set)
     if variance:
         # Run 1 comes from the normal pass; the variance check adds runs 2 and 3.
         entries = [entry for entry in entries if entry.get("variance")]
@@ -267,6 +286,8 @@ def main() -> None:
     parser.add_argument("--memory", action="store_true", help="run the two-session memory scenarios")
     parser.add_argument("--disable", action="append", default=[], choices=encore.PATTERNS,
                         help="turn a pattern off for an ablation run, e.g. --disable validator")
+    parser.add_argument("--ablation", choices=encore.PATTERNS,
+                        help="run this pattern's ablation subset (eval/ablations.json); add --disable to turn it off")
     parser.add_argument("--set", default="midterm", choices=sorted(REQUEST_SETS),
                         help="which requests: midterm (the 30) or feature (the 10 Liner Notes requests)")
     parser.add_argument("--pause", type=float, default=5.0, help="seconds to wait between sessions")
@@ -284,7 +305,7 @@ def main() -> None:
     if args.memory:
         count = run_memory_scenarios(args.mode, only, args.pause)
     else:
-        count = run_requests(args.mode, only, args.variance, args.pause, args.set)
+        count = run_requests(args.mode, only, args.variance, args.pause, args.set, args.ablation)
 
     print(f"\nRecorded {count} run(s) in {relative(MANIFEST)}. Next: python eval/score.py")
 

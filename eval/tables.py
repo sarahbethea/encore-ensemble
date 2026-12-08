@@ -10,6 +10,7 @@ knowledge/experiment.py). Run those first; this script only reads and displays.
 """
 
 import argparse
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -18,9 +19,11 @@ EVAL_DIR = Path(__file__).resolve().parent
 ROOT = EVAL_DIR.parent
 RESULTS_CSV = EVAL_DIR / "results.csv"
 RETRIEVAL_MD = ROOT / "knowledge" / "results.md"
+ABLATIONS_JSON = EVAL_DIR / "ablations.json"
+HAPPY = ("happy", "feature_happy")
 
 CATEGORY_ORDER = ["happy", "boundary", "failure", "memory",
-                  "feature_happy", "feature_boundary", "feature_failure"]
+                  "feature_happy", "feature_boundary", "feature_failure", "ablation", "fault"]
 
 
 def load_results() -> pd.DataFrame:
@@ -28,12 +31,15 @@ def load_results() -> pd.DataFrame:
     # est_cost_usd is blank when a model had no known price; make it a number (NaN when unknown).
     df["est_cost_usd"] = pd.to_numeric(df["est_cost_usd"], errors="coerce")
     df["correct"] = df["correct"].fillna("")
+    if "config" not in df.columns:
+        df["config"] = "full"
+    df["config"] = df["config"].fillna("full")
     return df
 
 
 def category_table(df: pd.DataFrame) -> pd.DataFrame:
     """The Workbook C table: one row per category, run 1 only, plus an overall row for the 30 requests."""
-    first_runs = df[df["run"] == 1]
+    first_runs = df[(df["run"] == 1) & (df["config"] == "full")]      # ablation runs are compared separately
     rows = []
     for category in CATEGORY_ORDER:
         group = first_runs[first_runs["category"] == category]
@@ -44,7 +50,10 @@ def category_table(df: pd.DataFrame) -> pd.DataFrame:
     # Overall: the three request categories together (memory sessions are a different kind of test).
     requests = first_runs[first_runs["category"].isin(["happy", "boundary", "failure"])]
     if not requests.empty:
-        rows.append(summarize("overall (requests)", requests))
+        rows.append(summarize("midterm regression (30)", requests))
+    feature = first_runs[first_runs["category"].isin(["feature_happy", "feature_boundary", "feature_failure"])]
+    if not feature.empty:
+        rows.append(summarize("feature set (10)", feature))
     return pd.DataFrame(rows)
 
 
@@ -86,7 +95,47 @@ def variance_table(df: pd.DataFrame) -> pd.DataFrame:
 
 def incorrect_table(df: pd.DataFrame) -> pd.DataFrame:
     wrong = df[df["correct"] == "no"]
-    return wrong[["request_id", "run", "category", "status", "tool_calls", "peak_tokens_in", "latency_s"]]
+    return wrong[["request_id", "run", "config", "category", "status", "tool_calls", "peak_tokens_in", "latency_s"]]
+
+
+def ablation_table(df: pd.DataFrame) -> pd.DataFrame:
+    """Part 8.3: each pattern's subset with the pattern on (config full) and off (no-<pattern>)."""
+    if not ABLATIONS_JSON.exists():
+        return pd.DataFrame()
+    subsets = json.loads(ABLATIONS_JSON.read_text(encoding="utf-8"))
+    first = df[df["run"] == 1]
+    rows = []
+    for pattern, subset in subsets.items():
+        ids = subset["ids"]
+        on = first[(first["config"] == "full") & first["request_id"].isin(ids)]
+        off = first[(first["config"] == f"no-{pattern}") & first["request_id"].isin(ids)]
+        if on.empty and off.empty:
+            continue
+        rows.append({
+            "Pattern": pattern,
+            "Requests": len(ids),
+            "On ✓": f"{int((on['correct'] == 'yes').sum())}/{len(on)}",
+            "Off ✓": f"{int((off['correct'] == 'yes').sum())}/{len(off)}",
+            "Δ Cost ($/req)": _delta(on["est_cost_usd"].mean(), off["est_cost_usd"].mean(), 5),
+            "Δ Latency (s)": _delta(on["latency_s"].mean(), off["latency_s"].mean(), 1),
+            "Δ Tool Calls": _delta(on["tool_calls"].mean(), off["tool_calls"].mean(), 1),
+            "Δ LLM Calls": _delta(on["llm_calls"].mean(), off["llm_calls"].mean(), 1),
+        })
+    return pd.DataFrame(rows)
+
+
+def _delta(on_value, off_value, digits):
+    """On minus off, e.g. '+0.00210' (the pattern's added cost). Blank until both sides have runs."""
+    if pd.isna(on_value) or pd.isna(off_value):
+        return ""
+    return f"{on_value - off_value:+.{digits}f}"
+
+
+def validator_review(df: pd.DataFrame) -> pd.DataFrame:
+    """Part 4A asks how many happy-path answers the validator wrongly flagged. These are the happy-path
+    runs it flagged (revise or block); read each trace's validator lines to judge which were false positives."""
+    happy = df[(df["config"] == "full") & df["category"].isin(HAPPY) & (df["validator_revisions"] > 0)]
+    return happy[["request_id", "category", "correct", "validator_revisions"]]
 
 
 def retrieval_table() -> pd.DataFrame:
@@ -125,6 +174,9 @@ def main() -> None:
     show("Accuracy, latency, and cost by category (run 1)", category_table(df), args.markdown)
     show("Variance (requests run 3 times)", variance_table(df), args.markdown)
     show("Runs that were not correct (reasons and traces: eval/summary.md)", incorrect_table(df), args.markdown)
+    show("Ablations: each pattern on vs. off (Part 8.3)", ablation_table(df), args.markdown)
+    show("Happy-path answers the validator flagged (check each for a false positive)", validator_review(df),
+         args.markdown)
     show("Semantic retrieval (knowledge/results.md)", retrieval_table(), args.markdown)
 
 

@@ -40,3 +40,26 @@ Each entry: what changed, and why (cite the trace line that showed the problem w
 - Why separate: in the single loop, one context did everything and ran out (L04,
   traces/20261205-113048_e0d4de65.jsonl: 12 steps, no notes), and a Wikipedia outage stopped the
   playlist too (L08, traces/20261205-112355_50b74363.jsonl:17-19).
+
+## v3 (2026-12-08) — after the final evaluation
+- Rules: "When the user asks you to love or hate a song, find it and call set_feedback. Don't ask first."
+  Why: H10 failed at the midterm and again in the final eval; the model read the loved list and asked
+  "Would you like me to add it?" instead of acting (traces/20261208-105350_9e9b0071.jsonl:14). The
+  approval gate already exempts a write the user's message names, so asking again is redundant.
+- final_answer schema: "stuck" is now described as "only when a service failed". The loop also enforces
+  this in code (encore.finish, status_corrected), because GPT-4.1 labeled finished answers "stuck"
+  (B04, B08, F03, L10, and all five single-agent PA runs).
+
+## validator_v2 (2026-12-08) — fewer false positives
+- New paragraph: check only what the draft states; leaving something out and small differences in how
+  a name is written (punctuation, hyphens, accents) are never violations; judge a revision on its own.
+- Why: H01 and F07 ("Who are the members of Khruangbin?", both correct) were flagged three times each and
+  returned as low confidence. The validator argued over "Donald Johnson, Jr." vs "Donald Johnson Jr." and
+  then reversed its own advice about Mark Speer's instrument (traces/20261208-104939_76ad6bed.jsonl:14-21,
+  traces/20261208-110004_62853f80.jsonl:14-21). H09's first flag (Sel‑P vs SelP) was the same kind.
+
+## router prompt (2026-12-08) — H10, the real cause
+- Added: 'Loving or hating a song ("love Tech Noir") is library + catalog: the song must be found first.'
+- Why: the v3 rule above did not fix H10. The re-run trace shows the router chose only "listening"
+  (traces/20261208-114252_675bf140.jsonl:7), so set_feedback (library) and search_recordings (catalog)
+  were never offered to the model. A prompt rule cannot make the model call a tool it was not given.
