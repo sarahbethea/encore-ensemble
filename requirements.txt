@@ -4,6 +4,7 @@ python-dotenv>=1.0
 jsonschema>=4.21
 chromadb>=0.5.0      # episodic and semantic memory
 pytest>=8.2
+pydantic>=2.5        # typed inter-agent messages (Final, messages.py)
 rank_bm25>=0.2.2     # hybrid search for semantic memory (Part 5)
 mcp>=1.29,<2         # MCP client SDK (Final). The Wikipedia server has its own pinned
                      # environment: see mcp_servers/wikipedia/requirements.lock
